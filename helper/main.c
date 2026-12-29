@@ -194,16 +194,20 @@ static void save_settings(void) {
 static int http_global_init(void) {
   if (g_tmpl >= 0) return 0;
   int rc = sceNetInit();
-  (void)rc;
+  logmsg("sceNetInit rc=0x%x", rc);
   g_net_pool = sceNetPoolCreate("sxbridge-wd", 64 * 1024, 0);
-  if (g_net_pool < 0) { logmsg("netpool fail 0x%x", g_net_pool); return -1; }
+  logmsg("netpool=0x%x", g_net_pool);
+  if (g_net_pool < 0) return -1;
   g_ssl_ctx = sceSslInit(256 * 1024);
-  if (g_ssl_ctx < 0) { logmsg("ssl fail 0x%x", g_ssl_ctx); return -1; }
-  g_http_ctx = sceHttp2Init(g_net_pool, g_ssl_ctx, 256 * 1024, 4);
-  if (g_http_ctx < 0) { logmsg("http2 init fail 0x%x", g_http_ctx); return -1; }
+  logmsg("ssl=0x%x", g_ssl_ctx);
+  if (g_ssl_ctx < 0) return -1;
+  g_http_ctx = sceHttp2Init(g_net_pool, g_ssl_ctx, 256 * 1024, 1);
+  logmsg("http2=0x%x", g_http_ctx);
+  if (g_http_ctx < 0) return -1;
   g_tmpl = sceHttp2CreateTemplate(g_http_ctx, "sxbridge-wd/" VERSION, 3, 1);
-  if (g_tmpl < 0) { logmsg("template fail 0x%x", g_tmpl); return -1; }
-  logmsg("http2 ready tmpl=0x%x", g_tmpl);
+  logmsg("tmpl=0x%x", g_tmpl);
+  if (g_tmpl < 0) return -1;
+  logmsg("http2 ready");
   return 0;
 }
 
