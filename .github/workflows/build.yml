@@ -39,7 +39,7 @@ jobs:
           mkdir -p build
           python3 helper/embed.py helper/ui.html UI_HTML > helper/ui.h
           "$SDK/bin/prospero-clang" -O2 -Wall -Wextra -Wno-unused-parameter -I helper \
-            helper/main.c -o build/sxbridge-wd.elf
+            helper/main.c -o build/sxbridge-wd.elf -lSceNet -lSceSsl -lSceHttp2
           ls -l build/sxbridge-wd.elf
           sha256sum build/sxbridge-wd.elf | tee build/sxbridge-wd.elf.sha256
 
