@@ -577,19 +577,21 @@ static void handle_raw(int fd, const char* query) {
 }
 
 static void handle_request(int fd) {
-  char buf[65536];
+  const size_t BUFSZ = 65536;
+  char* buf = malloc(BUFSZ);
+  if (!buf) return;
   size_t used = 0;
   ssize_t n;
   char* hdr_end = NULL;
-  while (used + 1 < sizeof buf) {
-    n = recv(fd, buf + used, sizeof buf - 1 - used, 0);
+  while (used + 1 < BUFSZ) {
+    n = recv(fd, buf + used, BUFSZ - 1 - used, 0);
     if (n <= 0) break;
     used += (size_t)n;
     buf[used] = 0;
     hdr_end = strstr(buf, "\r\n\r\n");
     if (hdr_end) break;
   }
-  if (!hdr_end) return;
+  if (!hdr_end) { free(buf); return; }
   *hdr_end = 0;
   char* body = hdr_end + 4;
   size_t hdr_len = (size_t)(hdr_end - buf);
@@ -607,8 +609,8 @@ static void handle_request(int fd) {
   if (cl) content_len = (size_t)strtoul(cl + 17, NULL, 10);
   if (content_len > 0) {
     size_t have = used - (size_t)(body - buf);
-    while (have < content_len && have + 1 < sizeof buf) {
-      n = recv(fd, buf + used, sizeof buf - 1 - used, 0);
+    while (have < content_len && have + 1 < BUFSZ) {
+      n = recv(fd, buf + used, BUFSZ - 1 - used, 0);
       if (n <= 0) break;
       used += (size_t)n;
       have += (size_t)n;
@@ -651,9 +653,11 @@ static void handle_request(int fd) {
     snprintf(out, sizeof out, "{\"ok\":%s,\"count\":%d}", cnt >= 0 ? "true" : "false", cnt < 0 ? 0 : cnt);
     send_json(fd, 200, "OK", out);
   } else if (!strcmp(method, "GET") && !strcmp(path, "/api/isos")) {
-    char out[32768];
-    json_isos(out, sizeof out);
+    char* out = malloc(65536);
+    if (!out) { free(buf); send_json(fd, 500, "Error", "{\"ok\":false}"); return; }
+    json_isos(out, 65536);
     send_json(fd, 200, "OK", out);
+    free(out);
   } else if (!strcmp(method, "POST") && !strcmp(path, "/api/map")) {
     int id = -1;
     if (query) { char q[256]; snprintf(q, sizeof q, "%s", query); char* p = strstr(q, "id="); if (p) id = atoi(p + 3); }
@@ -680,6 +684,7 @@ static void handle_request(int fd) {
   } else {
     send_resp(fd, 404, "Not Found", "text/plain", "not found", 9);
   }
+  free(buf);
 }
 
 static void* conn_thread(void* arg) {
@@ -707,8 +712,12 @@ static void* server_thread(void* arg) {
     int c = accept(srv, NULL, NULL);
     if (c < 0) { usleep(10000); continue; }
     pthread_t t;
-    if (pthread_create(&t, NULL, conn_thread, (void*)(intptr_t)c) == 0) pthread_detach(t);
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 512 * 1024);
+    if (pthread_create(&t, &attr, conn_thread, (void*)(intptr_t)c) == 0) pthread_detach(t);
     else { handle_request(c); close(c); }
+    pthread_attr_destroy(&attr);
   }
   return NULL;
 }
