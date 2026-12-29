@@ -373,8 +373,9 @@ static int dav_scan(void) {
     memcpy(href, vs, hl);
     href[hl] = 0;
     trim_crlf(href);
-    /* next response block boundary (next "href") for the size lookup */
-    const char* next = strstr(ve, "href");
+    /* next response block boundary (next "href" after this closing </...href> tag) */
+    const char* after_close = memchr(ve, '>', (size_t)(end - ve));
+    const char* next = strstr(after_close ? after_close + 1 : ve, "href");
     const char* lim = next ? next : end;
     uint64_t sz = 0;
     find_content_length(ve, lim, &sz);

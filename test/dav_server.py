@@ -35,8 +35,8 @@ class H(BaseHTTPRequestHandler):
 
     def _path(self):
         p = urllib.parse.unquote(self.path.split('?', 1)[0])
-        p = os.path.normpath('/' + p).lstrip('/')
-        return os.path.join(ROOT, p)
+        segs = [x for x in p.replace('\\', '/').split('/') if x not in ('', '.', '..')]
+        return os.path.join(ROOT, *segs) if segs else ROOT
 
     def do_PROPFIND(self):
         if not self._auth_ok():
