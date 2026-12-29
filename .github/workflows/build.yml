@@ -1,0 +1,51 @@
+name: Build sxbridge-wd
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LLVM 18
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-18 llvm-18-dev clang-18 lld-18 unzip wget xz-utils make git
+
+      - name: Build PS5 payload SDK (pinned commit with 14.23-14.42 offsets)
+        env:
+          SDK_REPO: https://github.com/ps5-payload-dev/sdk.git
+          SDK_COMMIT: dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          git clone "$SDK_REPO" "$RUNNER_TEMP/sdk-src"
+          git -C "$RUNNER_TEMP/sdk-src" checkout "$SDK_COMMIT"
+          test "$(git -C "$RUNNER_TEMP/sdk-src" rev-parse HEAD)" = "$SDK_COMMIT"
+          make -C "$RUNNER_TEMP/sdk-src" DESTDIR="$RUNNER_TEMP/ps5-payload-sdk" -j"$(nproc)" install
+          test -f "$RUNNER_TEMP/ps5-payload-sdk/toolchain/prospero.mk"
+          echo "PS5_PAYLOAD_SDK=$RUNNER_TEMP/ps5-payload-sdk" >> "$GITHUB_ENV"
+
+      - name: Build sxbridge-wd.elf
+        run: |
+          set -euo pipefail
+          SDK="$PS5_PAYLOAD_SDK"
+          mkdir -p build
+          python3 helper/embed.py helper/ui.html UI_HTML > helper/ui.h
+          "$SDK/bin/prospero-clang" -O2 -Wall -Wextra -Wno-unused-parameter -I helper \
+            helper/main.c -o build/sxbridge-wd.elf
+          ls -l build/sxbridge-wd.elf
+          sha256sum build/sxbridge-wd.elf | tee build/sxbridge-wd.elf.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sxbridge-wd-helper
+          path: |
+            build/sxbridge-wd.elf
+            build/sxbridge-wd.elf.sha256

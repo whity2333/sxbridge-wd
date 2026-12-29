@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SXBridge-WD</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;max-width:860px;margin:20px auto;padding:0 14px;background:#111;color:#eee}
+h1{font-size:20px}h2{font-size:16px;margin-top:22px}
+label{display:block;margin:6px 0}
+input{width:100%;box-sizing:border-box;padding:6px 8px;background:#222;color:#eee;border:1px solid #444;border-radius:6px}
+button{padding:7px 14px;margin:6px 6px 6px 0;background:#2b6cb0;color:#fff;border:0;border-radius:6px;cursor:pointer}
+button.sec{background:#444}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+td,th{border-bottom:1px solid #333;padding:6px 4px;text-align:left;font-size:14px}
+.small{color:#999;font-size:13px}
+#log{white-space:pre-wrap;background:#1b1b1b;border:1px solid #333;padding:8px;border-radius:6px;font-size:12px;max-height:220px;overflow:auto}
+</style>
+</head>
+<body>
+<h1>SXBridge-WD <span class="small">WebDAV → PS5SX3</span></h1>
+<div id="status" class="small">加载中…</div>
+
+<h2>WebDAV 设置</h2>
+<form id="f">
+<label>地址（含 WebDAV 根路径，如 http://192.168.31.10:5244/dav）<input name="url" required></label>
+<label>目录（ISO 所在子目录，如 /PS3ISO）<input name="dir"></label>
+<label>用户名（可空）<input name="user"></label>
+<label>密码（留空表示不改）<input name="pass" type="password"></label>
+<button type="submit">保存</button>
+<button type="button" class="sec" onclick="scan()">扫描 ISO</button>
+<button type="button" class="sec" onclick="unmapAll()">全部取消映射</button>
+</form>
+
+<h2>ISO 列表</h2>
+<table id="t"><thead><tr><th>#</th><th>文件名</th><th>大小</th><th>状态</th><th></th></tr></thead><tbody></tbody></table>
+
+<h2>日志</h2>
+<div id="log"></div>
+<button type="button" class="sec" onclick="loadLog()">刷新日志</button>
+
+<script>
+const $ = (id) => document.getElementById(id);
+async function api(p, opt){ const r = await fetch(p, opt); return await r.json(); }
+function fmtSize(n){ if(!n) return '-'; const u=['B','KB','MB','GB','TB']; let i=0; while(n>=1024&&i<4){n/=1024;i++;} return n.toFixed(1)+' '+u[i]; }
+async function refresh(){
+  try{
+    const s = await api('/api/status');
+    $('status').textContent = `v${s.version} · 端口 ${s.port} · WebDAV ${s.configured?'已配置':'未配置'} · ISO ${s.iso_count} · 已映射 ${s.mapped_count} · adapter ${s.adapter_installed?'已安装':'未安装'}`;
+    const g = await api('/api/settings');
+    const st = g.settings||{};
+    const f = $('f');
+    if(document.activeElement !== f.url) f.url.value = st.url||'';
+    if(document.activeElement !== f.dir) f.dir.value = st.dir||'';
+    if(document.activeElement !== f.user) f.user.value = st.user||'';
+    const j = await api('/api/isos');
+    const tb = $('t').querySelector('tbody');
+    tb.innerHTML = '';
+    (j.isos||[]).forEach(x=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${x.id}</td><td>${x.name}</td><td>${fmtSize(x.size)}</td><td>${x.mapped?'已映射':'未映射'}</td>`;
+      const td = document.createElement('td');
+      if(!x.mapped){ const b=document.createElement('button'); b.textContent='映射'; b.onclick=()=>map(x.id); td.appendChild(b); }
+      tr.appendChild(td); tb.appendChild(tr);
+    });
+  }catch(e){ $('status').textContent = '连接失败: '+e; }
+}
+async function map(id){ await api('/api/map?id='+id,{method:'POST'}); refresh(); }
+async function unmapAll(){ await api('/api/unmap-all',{method:'POST'}); refresh(); }
+async function scan(){ $('status').textContent='扫描中…'; const r=await api('/api/scan',{method:'POST'}); $('status').textContent = r.ok ? ('扫描完成，找到 '+r.count+' 个 ISO') : '扫描失败'; refresh(); loadLog(); }
+async function loadLog(){ try{ const r=await fetch('/api/log'); $('log').textContent = await r.text(); }catch(e){} }
+$('f').onsubmit = async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const body = new URLSearchParams();
+  body.set('url', fd.get('url')||''); body.set('dir', fd.get('dir')||''); body.set('user', fd.get('user')||''); body.set('pass', fd.get('pass')||'');
+  await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()});
+  refresh();
+};
+refresh(); loadLog();
+</script>
+</body>
+</html>
